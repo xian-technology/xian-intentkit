@@ -11,19 +11,20 @@ for Xian-native agents.
 ## Environment
 
 Each profile requires an RPC URL and an explicit chain ID. For example,
-these settings configure two independent networks on loopback.
+these settings use two nodes on loopback. Replace `<your-devnet-chain-id>`
+with the chain ID reported by the second node.
 
 ```dotenv
 XIAN_LOCALNET_RPC_URL=http://127.0.0.1:27657
 XIAN_LOCALNET_CHAIN_ID=xian-localnet-1
-XIAN_LAB_EAST_RPC_URL=http://127.0.0.1:28657
-XIAN_LAB_EAST_CHAIN_ID=lab-east-1
+XIAN_DEVNET_RPC_URL=http://127.0.0.1:28657
+XIAN_DEVNET_CHAIN_ID=<your-devnet-chain-id>
 ```
 
-Select `xian-localnet` or `xian-lab-east` when creating a wallet or event
-task. Profile IDs start with `xian-` and contain lowercase letters, digits
-and single hyphens. Uppercase the ID and replace hyphens with underscores
-to get the settings prefix. The chain ID must match the node.
+Select `xian-localnet` or `xian-devnet` when creating a wallet or event
+task. You can choose your own profile IDs. Start with `xian-` and use
+lowercase letters, digits and single hyphens. Uppercase the ID and replace
+hyphens with underscores to get the settings prefix.
 
 Keep the same profile ID and chain ID for existing wallets. Supply any
 previously implicit values before restarting services. The v4 endpoint
@@ -42,8 +43,8 @@ Global defaults:
 - `XIAN_PRICE_MARKET_URL`
 
 Override any global setting by replacing `XIAN_` with the profile prefix
-and an underscore. For example, `XIAN_LAB_EAST_PRICE_STRATEGY` applies
-only to `xian-lab-east`.
+and an underscore. For example, `XIAN_DEVNET_PRICE_STRATEGY` applies
+only to `xian-devnet`.
 
 Example for a live Xian-based deployment that prices the native asset using a
 bridged Solana token via Jupiter:
