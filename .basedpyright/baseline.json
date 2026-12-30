@@ -444,16 +444,6 @@
                 }
             }
         ],
-        "./intentkit/tools/x402/httpx_compat.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 62,
-                    "endColumn": 79,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./intentkit/wallets/privy_nonce.py": [
             {
                 "code": "reportPrivateImportUsage",

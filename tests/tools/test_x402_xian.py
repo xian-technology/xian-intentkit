@@ -11,7 +11,8 @@ from xian_py import (
     sign_xian_x402_payment,
     verify_xian_x402_payment,
 )
-from xian_py.wallet import Wallet
+from xian_py.account import AccountWallet
+from xian_py.hybrid import HybridWallet
 from xian_py.x402 import PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER
 
 from intentkit.tools.x402.check_price import _format_raw_payment_requirements
@@ -34,7 +35,7 @@ def _requirement() -> XianX402PaymentRequirement:
 
 @pytest.mark.asyncio
 async def test_x402_client_pays_xian_requirement_and_retries() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
     requirement = _requirement()
     captured_payloads: list[XianX402PaymentPayload] = []
 
@@ -51,7 +52,9 @@ async def test_x402_client_pays_xian_requirement_and_retries() -> None:
             )
 
         payload = XianX402PaymentPayload.from_header(payment_header)
-        verification = verify_xian_x402_payment(payload, requirement)
+        verification = verify_xian_x402_payment(
+            payload, requirement, account_record=wallet.public_record
+        )
         assert verification.valid, verification.error
         captured_payloads.append(payload)
         return httpx.Response(
@@ -92,7 +95,7 @@ async def test_x402_client_pays_xian_requirement_and_retries() -> None:
 
 @pytest.mark.asyncio
 async def test_x402_client_rejects_xian_payment_over_max_value() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
     requirement = XianX402PaymentRequirement(
         network="xian:xian-localnet-1",
         asset="currency",
@@ -121,7 +124,7 @@ async def test_x402_client_rejects_xian_payment_over_max_value() -> None:
 
 @pytest.mark.asyncio
 async def test_x402_client_rejects_non_xian_requirement_for_xian_signer() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
 
     async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -154,7 +157,7 @@ async def test_x402_client_rejects_non_xian_requirement_for_xian_signer() -> Non
 
 @pytest.mark.asyncio
 async def test_x402_pay_allows_xian_wallet_provider_signer() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
     tool = X402Pay()
     context = SimpleNamespace(
         agent=SimpleNamespace(wallet_provider="xian"),
@@ -168,7 +171,7 @@ async def test_x402_pay_allows_xian_wallet_provider_signer() -> None:
             "intentkit.tools.base.IntentKitTool.get_context",
             return_value=context,
         ),
-        patch.object(X402Pay, "get_wallet_signer", new=AsyncMock(return_value=wallet)),
+        patch.object(X402Pay, "get_wallet_provider", new=AsyncMock(return_value=wallet)),
     ):
         signer = await tool.get_signer()
 
@@ -215,7 +218,7 @@ def test_x402_get_orders_preserves_xian_decimal_amount_text() -> None:
 
 @pytest.mark.asyncio
 async def test_x402_pay_runs_xian_request_and_records_order() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
     requirement = _requirement()
     captured_payloads: list[XianX402PaymentPayload] = []
 
@@ -303,7 +306,7 @@ async def test_x402_pay_runs_xian_request_and_records_order() -> None:
 
 @pytest.mark.asyncio
 async def test_x402_pay_surfaces_xian_payment_errors() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
 
     async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -348,7 +351,7 @@ async def test_x402_pay_surfaces_xian_payment_errors() -> None:
 
 @pytest.mark.asyncio
 async def test_record_order_extracts_xian_payment_payload() -> None:
-    wallet = Wallet()
+    wallet = AccountWallet.generate().on_chain("xian-localnet-1")
     requirement = _requirement()
     payload = sign_xian_x402_payment(
         requirement,
@@ -385,7 +388,7 @@ async def test_record_order_extracts_xian_payment_payload() -> None:
     )
     tool = X402Pay()
 
-    async def fake_get_signer(_: X402Pay) -> Wallet:
+    async def fake_get_signer(_: X402Pay) -> HybridWallet:
         return wallet
 
     with (

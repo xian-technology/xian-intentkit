@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from decimal import Decimal
@@ -275,15 +276,16 @@ async def process_agent_wallet(
         )
     elif current_wallet_provider == "xian":
         from intentkit.wallets.xian import create_xian_wallet
+        from intentkit.wallets.xian_storage import seal_wallet
 
         network_id = agent.network_id or "xian-mainnet"
-        wallet_data = create_xian_wallet(network_id)
+        wallet_data = await asyncio.to_thread(create_xian_wallet, network_id)
 
         agent_data = await AgentData.patch(
             agent.id,
             {
                 "xian_wallet_address": wallet_data["address"],
-                "xian_wallet_data": json.dumps(wallet_data),
+                "xian_wallet_data": seal_wallet(wallet_data),
             },
         )
         logger.info(

@@ -32,7 +32,7 @@ jobs:
       with:
         repository: xian-technology/xian-py
         # Keep the sibling checkout revisions aligned with uv.lock.
-        ref: 65f6778279175d733afbb645bed727213db94df7
+        ref: 06724f12a3a91754ed01985615b9c20982c208ac
         path: xian-py
         persist-credentials: false
 
@@ -40,7 +40,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: xian-technology/xian-contracting
-        ref: 0f5a48a7a8dac25d0fac710ccf56c8db4e1fe7d1
+        ref: 22ab2132786756321cb440b114a094a29ea2fb8d
         path: xian-contracting
         persist-credentials: false
 

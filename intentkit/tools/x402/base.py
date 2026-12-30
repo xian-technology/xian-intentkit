@@ -243,30 +243,11 @@ class X402BaseTool(IntentKitOnChainTool):
             )
 
     async def get_signer(self) -> Any:
-        """
-        Get the wallet signer for x402 operations.
-
-        This method uses the unified wallet signer interface from
-        IntentKitOnChainTool, which automatically selects:
-        - ThreadSafeEvmWalletSigner for CDP wallets
-        - NativeWalletSigner for native wallets
-        - PrivyWalletSigner for Privy and Safe wallets
-        - Xian Wallet for Xian wallets
-
-        All signers implement the required interface for x402:
-        - address property
-        - sign_message()
-        - sign_typed_data()
-        - unsafe_sign_hash()
-
-        Returns:
-            A wallet signer compatible with x402 requirements.
-
-        Raises:
-            ValueError: If wallet provider is unsupported.
-        """
-        # Validate wallet provider before getting signer
+        """Resolve the agent's network-bound Xian provider or EVM signer."""
         self._validate_wallet_provider()
+        if self.get_context().agent.wallet_provider == "xian":
+            # The Xian provider checks the active record and reads the token permit nonce.
+            return await self.get_wallet_provider()
         return await self.get_wallet_signer()
 
     def alert_prefund_paymaster_gas_shortage(

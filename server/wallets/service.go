@@ -73,7 +73,7 @@ func (m *Manager) Create(ctx context.Context, teamID, createdBy string, in Creat
 	case models.WalletProviderCDP:
 		err = m.provisionCDP(ctx, w)
 	case models.WalletProviderXian:
-		err = provisionXian(w)
+		err = provisionXian(ctx, w)
 	case models.WalletProviderNative:
 		err = provisionNative(w, n)
 	case models.WalletProviderReadonly:

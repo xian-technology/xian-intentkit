@@ -22,6 +22,7 @@ from intentkit.wallets.web3 import get_async_web3_client
 from intentkit.wallets.xian import get_wallet_provider as get_xian_wallet_provider
 from intentkit.wallets.xian_networks import is_xian_network
 from intentkit.wallets.xian_price import get_xian_net_worth
+from intentkit.wallets.xian_storage import load_wallet
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ async def build_assets_list(
         and agent_data.xian_wallet_address
         and agent_data.xian_wallet_data
     ):
-        provider = get_xian_wallet_provider(json.loads(agent_data.xian_wallet_data))
+        provider = get_xian_wallet_provider(load_wallet(agent_data.xian_wallet_data))
         balance = await provider.get_balance(
             token="currency",
             address=agent_data.xian_wallet_address,

@@ -12,6 +12,10 @@ def main() -> None:
 
         if sys.argv[1:] == ["--catalog"]:
             result = catalog()
+        elif sys.argv[1:] == ["--provision"]:
+            from intentkit.wallets.xian import create_xian_wallet
+
+            result = create_xian_wallet(json.load(sys.stdin)["network"])
         else:
             result = asyncio.run(invoke(json.load(sys.stdin)))
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)

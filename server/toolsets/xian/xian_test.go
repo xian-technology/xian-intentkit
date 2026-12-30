@@ -8,6 +8,7 @@ import (
 
 	"github.com/crestalnetwork/intentkit/server/internal/secrettest"
 	"github.com/crestalnetwork/intentkit/server/internal/testdb"
+	"github.com/crestalnetwork/intentkit/server/internal/xiantest"
 	"github.com/crestalnetwork/intentkit/server/tool"
 	"github.com/crestalnetwork/intentkit/server/tool/tooltest"
 	"github.com/crestalnetwork/intentkit/server/wallets"
@@ -29,6 +30,7 @@ func TestBridge(t *testing.T) {
 	if os.Getenv("XIAN_BRIDGE") == "" {
 		t.Skip("requires Python SDK")
 	}
+	xiantest.RPC(t, true)
 	env := tooltest.Env(t)
 	env.DB = testdb.New(t)
 	secrettest.Use(t, "test")

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from xian_py import IndexedTransaction, XianAsync
+from xian_py import IndexedTransaction, Xian, XianAsync
 from xian_py import Wallet as XianSignerWallet
+from xian_py.account import AccountWallet
+from xian_py.hybrid import HybridWallet, committed_policy_version
+from xian_py.x402 import XianX402PaymentPayload, XianX402PaymentRequirement, sign_xian_x402_payment
 
 from intentkit.wallets.xian_networks import (
     XianNetworkConfig,
@@ -13,20 +16,28 @@ from intentkit.wallets.xian_networks import (
 
 
 class XianWalletProvider:
-    """Wallet provider backed by xian-tech-py / xian_py for Ed25519 Xian accounts."""
+    """A network-bound active signer. Recovery material stays outside the provider."""
 
     def __init__(
         self,
         *,
-        private_key: str,
+        private_key: str | None = None,
+        signer: HybridWallet | None = None,
         network_config: XianNetworkConfig,
     ) -> None:
-        self._wallet = XianSignerWallet(private_key=private_key)
+        if (signer is None) == (private_key is None):
+            raise ValueError("Expected one Xian wallet credential.")
+        if signer is not None and signer.chain_id != network_config.chain_id:
+            raise ValueError("Xian wallet chain mismatch.")
+        self._wallet = signer if signer is not None else XianSignerWallet(private_key=private_key)
         self._network_config = network_config
 
     @property
     def address(self) -> str:
-        return self._wallet.public_key
+        address = self._wallet.public_key
+        if not isinstance(address, str):
+            raise ValueError("Invalid Xian wallet address.")
+        return address
 
     @property
     def network_id(self) -> str:
@@ -45,7 +56,7 @@ class XianWalletProvider:
         return self._network_config.native_token_symbol
 
     @property
-    def wallet(self) -> XianSignerWallet:
+    def wallet(self) -> XianSignerWallet | HybridWallet:
         return self._wallet
 
     def get_address(self) -> str:
@@ -63,6 +74,38 @@ class XianWalletProvider:
                 contract=token,
             )
 
+    async def _check_sender(self, client: XianAsync) -> None:
+        if await client.get_chain_id() != self.chain_id:
+            raise ValueError("Xian RPC chain mismatch.")
+        if not isinstance(self.wallet, HybridWallet):
+            policy = await client.get_state("_accounts", "policy")
+            if policy is not None and committed_policy_version(policy) == 2:
+                raise ValueError(
+                    "This Ed25519 address cannot spend on a strict chain. "
+                    "Do not fund it. Keep the existing backup and use a new hybrid wallet."
+                )
+
+    async def sign_payment(self, requirement: XianX402PaymentRequirement) -> XianX402PaymentPayload:
+        signer = self.wallet
+        if not isinstance(signer, HybridWallet):
+            raise ValueError("Xian payments require a hybrid wallet.")
+        async with self._client() as client:
+            await self._check_sender(client)
+            record = await client.get_state("_accounts", "records", self.address)
+            if record is None:
+                raise ValueError(
+                    "Send one regular transfer to open this account before paying with x402."
+                )
+            if not isinstance(record, dict):
+                raise ValueError("Invalid Xian account record.")
+            signer.for_record(record)
+            nonce = await client.get_state(requirement.asset, "permit_nonces", self.address)
+        if nonce is None:
+            nonce = 0
+        if type(nonce) is not int or nonce < 0:
+            raise ValueError("Invalid Xian permit nonce.")
+        return sign_xian_x402_payment(requirement, signer, permit_nonce=nonce)
+
     async def transfer(
         self,
         *,
@@ -76,6 +119,7 @@ class XianWalletProvider:
         stamps: int | None = None,
     ) -> Any:
         async with self._client() as client:
+            await self._check_sender(client)
             return await client.send(
                 amount=amount,
                 to_address=to_address,
@@ -100,6 +144,7 @@ class XianWalletProvider:
         stamps: int | None = None,
     ) -> Any:
         async with self._client() as client:
+            await self._check_sender(client)
             return await client.approve(
                 contract=spender,
                 token=token,
@@ -153,6 +198,7 @@ class XianWalletProvider:
         poll_interval_seconds: float | None = None,
     ) -> Any:
         async with self._client() as client:
+            await self._check_sender(client)
             return await client.send_tx(
                 contract=contract,
                 function=function,
@@ -251,33 +297,64 @@ class XianWalletProvider:
         return XianAsync(
             self.rpc_url,
             chain_id=self.chain_id,
-            wallet=self._wallet,
+            # SDK 0.9 accepts HybridWallet via for_network but annotates only Wallet.
+            wallet=cast(XianSignerWallet, self._wallet),
         )
 
 
 def create_xian_wallet(network_id: str) -> dict[str, str]:
-    network_config = get_xian_network_config(network_id)
-    wallet = XianSignerWallet()
+    """Provision against the selected chain. Never guess a policy on RPC failure."""
+    network = get_xian_network_config(network_id)
+    with Xian(network.rpc_url, chain_id=network.chain_id) as client:
+        if client.get_chain_id() != network.chain_id:
+            raise ValueError("Xian RPC chain mismatch.")
+        policy = client.get_state("_accounts", "policy")
+    if policy is not None and committed_policy_version(policy) == 2:
+        account = AccountWallet.generate()
+        address = account.public_key
+        credential = {"kind": "account-v3", "master_seed": account.master_seed}
+    else:
+        legacy = XianSignerWallet()
+        address = legacy.public_key
+        credential = {"private_key": legacy.private_key}
     return {
-        "address": wallet.public_key,
-        "public_key": wallet.public_key,
-        "private_key": wallet.private_key,
-        "network_id": network_config.network_id,
-        "chain_id": network_config.chain_id,
+        "address": address,
+        "public_key": address,
+        **credential,
+        "network_id": network.network_id,
+        "chain_id": network.chain_id,
         "provider": "xian",
     }
 
 
+def _restore_account(data: dict[str, Any], chain_id: str) -> HybridWallet:
+    if data.get("kind") != "account-v3" or "private_key" in data:
+        raise ValueError("Invalid hybrid Xian wallet backup.")
+    if not data.get("address") or not data.get("chain_id") or not data.get("master_seed"):
+        raise ValueError("Incomplete hybrid Xian wallet backup.")
+    return AccountWallet(data["master_seed"]).on_chain(chain_id)
+
+
 def get_wallet_provider(xian_wallet_data: dict[str, Any]) -> XianWalletProvider:
-    network_id = str(xian_wallet_data.get("network_id") or "")
-    return XianWalletProvider(
-        private_key=str(xian_wallet_data["private_key"]),
-        network_config=get_xian_network_config(network_id),
-    )
+    data = xian_wallet_data
+    network = get_xian_network_config(data["network_id"])
+    if data.get("chain_id", network.chain_id) != network.chain_id:
+        raise ValueError("Stored Xian wallet chain mismatch.")
+    if "master_seed" in data or "kind" in data:
+        signer = _restore_account(data, network.chain_id)
+        provider = XianWalletProvider(signer=signer, network_config=network)
+    else:
+        if not data.get("private_key"):
+            raise ValueError("Missing Xian wallet credential.")
+        provider = XianWalletProvider(private_key=data["private_key"], network_config=network)
+    for field in ("address", "public_key"):
+        if data.get(field, provider.address) != provider.address:
+            raise ValueError("Xian wallet address mismatch.")
+    return provider
 
 
-def get_wallet_signer(xian_wallet_data: dict[str, Any]) -> XianSignerWallet:
-    return XianSignerWallet(private_key=str(xian_wallet_data["private_key"]))
+def get_wallet_signer(xian_wallet_data: dict[str, Any]) -> XianSignerWallet | HybridWallet:
+    return get_wallet_provider(xian_wallet_data).wallet
 
 
 __all__ = [

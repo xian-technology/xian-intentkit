@@ -71,12 +71,16 @@ async def test_process_agent_wallet_creates_xian_wallet(monkeypatch):
         },
     )
 
+    from intentkit.wallets.xian_storage import load_wallet
+
+    monkeypatch.setenv("ENCRYPTION_KEYS", "test:" + "A" * 43 + "=")
     result = await process_agent_wallet(agent, old_wallet_provider="none")
 
     assert result == updated_agent_data
     _, patch_payload = patch_mock.call_args.args
     assert patch_payload["xian_wallet_address"] == "abc123"
-    assert json.loads(patch_payload["xian_wallet_data"])["chain_id"] == "xian-localnet-1"
+    assert "def456" not in patch_payload["xian_wallet_data"]
+    assert load_wallet(patch_payload["xian_wallet_data"])["chain_id"] == "xian-localnet-1"
 
 
 def test_build_wallet_section_includes_xian_wallet():

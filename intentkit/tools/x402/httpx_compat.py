@@ -19,6 +19,7 @@ from x402 import max_amount, x402Client
 from x402.http.x402_http_client import x402HTTPClient
 from x402.mechanisms.evm.exact import register_exact_evm_client
 from x402.mechanisms.evm.types import DOMAIN_TYPES, TypedDataDomain, TypedDataField
+from xian_py.hybrid import HybridWallet
 from xian_py.x402 import (
     PAYMENT_REQUIRED_HEADER,
     PAYMENT_SIGNATURE_HEADER,
@@ -27,6 +28,8 @@ from xian_py.x402 import (
     decode_json_header,
     sign_xian_x402_payment,
 )
+
+from intentkit.wallets.xian import XianWalletProvider
 
 logger = logging.getLogger(__name__)
 
@@ -44,9 +47,10 @@ def _is_xian_network(network: Any) -> bool:
 
 
 def _is_xian_signer(signer: Any) -> bool:
+    if isinstance(signer, XianWalletProvider):
+        return True
     return callable(getattr(signer, "sign_msg", None)) and isinstance(
-        getattr(signer, "public_key", None),
-        str,
+        getattr(signer, "public_key", None), str
     )
 
 
@@ -208,7 +212,7 @@ class X402CompatTransport(httpx.AsyncBaseTransport):
                 body_data = None
 
             if self._xian_signer is not None:
-                payment_headers = self._create_xian_payment_headers(
+                payment_headers = await self._create_xian_payment_headers(
                     response.headers,
                     body_data,
                     response.content,
@@ -276,7 +280,7 @@ class X402CompatTransport(httpx.AsyncBaseTransport):
                 f"body={response_body}"
             ) from exc
 
-    def _create_xian_payment_headers(
+    async def _create_xian_payment_headers(
         self,
         headers: httpx.Headers,
         body_data: Any,
@@ -301,7 +305,12 @@ class X402CompatTransport(httpx.AsyncBaseTransport):
                     f"Payment amount {requirement.amount} exceeds max_value {self._max_value}."
                 )
 
-        payment_payload = sign_xian_x402_payment(requirement, self._xian_signer)
+        if isinstance(self._xian_signer, XianWalletProvider):
+            payment_payload = await self._xian_signer.sign_payment(requirement)
+        elif isinstance(self._xian_signer, HybridWallet):
+            payment_payload = sign_xian_x402_payment(requirement, self._xian_signer)
+        else:
+            raise PaymentError("Xian payments require a hybrid wallet.")
         self._payment_hooks.last_selected_requirements = requirement
         self._payment_hooks.last_paid_to = requirement.pay_to
         self._payment_hooks.last_payment_id = payment_payload.payment_id

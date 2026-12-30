@@ -33,7 +33,12 @@ def format_structured(value: Any) -> str:
 
 
 def render_submission(action: str, submission: Any) -> str:
-    lines = [f"{action}"]
+    admission = getattr(submission, "admission", None)
+    if admission == "rejected" or getattr(submission, "submitted", None) is False:
+        raise ValueError(getattr(submission, "message", None) or "Xian transaction rejected.")
+    lines = [action]
+    if admission:
+        lines.append(f"Admission: {admission}")
     tx_hash = getattr(submission, "tx_hash", None)
     if tx_hash:
         lines.append(f"Transaction hash: {tx_hash}")

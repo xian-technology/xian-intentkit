@@ -5,12 +5,10 @@ from typing import Any
 from xian_py.x402 import (
     DEFAULT_SETTLEMENT_CONTRACT,
     XianX402PaymentExpectation,
-    sign_xian_x402_payment,
 )
 
 from intentkit.tools.xian import XIAN_TOOLS
-from intentkit.wallets.xian import XianWalletProvider
-from intentkit.wallets.xian_networks import get_xian_network_config
+from intentkit.wallets.xian import XianWalletProvider, get_wallet_provider
 
 
 def catalog() -> list[dict[str, Any]]:
@@ -26,21 +24,23 @@ def catalog() -> list[dict[str, Any]]:
 
 
 async def invoke(request: dict[str, Any]) -> str:
-    provider = XianWalletProvider(
-        private_key=request["private_key"],
-        network_config=get_xian_network_config(request["network"]),
-    )
+    data = request.get("wallet_data")
+    if data is None:
+        data = {"private_key": request["private_key"]}
+    if data.get("network_id", request["network"]) != request["network"]:
+        raise ValueError("Xian wallet network mismatch")
+    provider = get_wallet_provider({**data, "network_id": request["network"]})
     if provider.address != request["wallet_address"]:
         raise ValueError("Xian wallet address mismatch")
     if request["name"] == "sign_x402":
-        return sign_payment(provider, request["arguments"])
+        return await sign_payment(provider, request["arguments"])
     tool = XIAN_TOOLS.get(request["name"])
     if tool is None:
         raise ValueError("Unknown Xian tool")
     return await tool.for_wallet(provider).ainvoke(request["arguments"])
 
 
-def sign_payment(provider: XianWalletProvider, args: dict[str, Any]) -> str:
+async def sign_payment(provider: XianWalletProvider, args: dict[str, Any]) -> str:
     expected = XianX402PaymentExpectation(
         chain_id=provider.chain_id,
         settlement_contract=DEFAULT_SETTLEMENT_CONTRACT,
@@ -51,4 +51,4 @@ def sign_payment(provider: XianWalletProvider, args: dict[str, Any]) -> str:
     requirement = expected.select(args["challenge"])
     if requirement.resource != args["resource"]:
         raise ValueError("Unexpected Xian payment resource")
-    return sign_xian_x402_payment(requirement, provider.wallet).to_header()
+    return (await provider.sign_payment(requirement)).to_header()

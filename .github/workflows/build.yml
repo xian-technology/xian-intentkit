@@ -82,8 +82,8 @@ jobs:
         with:
           context: .
           build-contexts: |
-            xian_py=https://github.com/xian-technology/xian-py.git#65f6778279175d733afbb645bed727213db94df7
-            xian_contracting=https://github.com/xian-technology/xian-contracting.git#0f5a48a7a8dac25d0fac710ccf56c8db4e1fe7d1
+            xian_py=https://github.com/xian-technology/xian-py.git#06724f12a3a91754ed01985615b9c20982c208ac
+            xian_contracting=https://github.com/xian-technology/xian-contracting.git#22ab2132786756321cb440b114a094a29ea2fb8d
           file: ./server/Dockerfile
           build-args: |
             RELEASE=${{ github.event.release.tag_name || 'latest'}}

@@ -1,14 +1,14 @@
 package wallets
 
 import (
-	"crypto/ed25519"
-	"encoding/hex"
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 
 	"github.com/hack-fan/x/xerr"
 
+	"github.com/crestalnetwork/intentkit/server/internal/xianbridge"
 	"github.com/crestalnetwork/intentkit/server/models"
 	"github.com/crestalnetwork/intentkit/server/secret"
 )
@@ -33,20 +33,19 @@ func (m *Manager) creationNetwork(in CreateInput) (*Network, error) {
 	return &Network{ID: id}, nil
 }
 
-func provisionXian(w *models.TeamWallet) error {
+func provisionXian(ctx context.Context, w *models.TeamWallet) error {
 	if !secret.Enabled() {
 		return xerr.New(http.StatusServiceUnavailable, "EncryptionRequired", "Configure ENCRYPTION_KEYS before creating a Xian wallet.")
 	}
-	public, private, err := ed25519.GenerateKey(nil)
+	wallet, err := xianbridge.Provision(ctx, w.Network())
+	if err != nil {
+		return xerr.New(http.StatusServiceUnavailable, "XianProvisionFailed", "Cannot create Xian wallet. Check the bridge, configured chain ID and RPC account policy.")
+	}
+	payload, err := json.Marshal(wallet)
 	if err != nil {
 		return err
 	}
-	address := hex.EncodeToString(public)
-	payload, err := json.Marshal(map[string]string{"private_key": hex.EncodeToString(private.Seed())})
-	if err != nil {
-		return err
-	}
-	w.XianWalletAddress = &address
+	w.XianWalletAddress = &wallet.Address
 	w.WalletData = models.Secret(payload)
 	return nil
 }

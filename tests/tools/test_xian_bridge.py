@@ -31,6 +31,7 @@ async def test_bridge_uses_only_the_selected_wallet(monkeypatch):
     result = await bridge.invoke(data)
     assert wallet.public_key in result and "123 XIAN" in result
     assert "307.5 USD" in result
+    assert "Ed25519. Do not fund" in result
     assert wallet.private_key not in result
     with pytest.raises(ValueError):
         await bridge.invoke(dict(data, wallet_address=Wallet().public_key))
@@ -40,10 +41,17 @@ async def test_bridge_uses_only_the_selected_wallet(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_x402_signs_only_the_expected_payment():
+async def test_x402_signs_only_the_expected_payment(monkeypatch):
     from xian_py import XianX402PaymentPayload, XianX402PaymentRequirement, verify_xian_x402_payment
+    from xian_py.account import AccountWallet
 
-    wallet = Wallet()
+    account = AccountWallet.generate()
+    wallet = account.on_chain("xian-localnet-1")
+    client = AsyncMock()
+    client.get_chain_id.return_value = wallet.chain_id
+    client.get_state.side_effect = [None, wallet.public_record, 7]
+    monkeypatch.setattr(XianWalletProvider, "_client", lambda self: client)
+    client.__aenter__.return_value = client
     requirement = XianX402PaymentRequirement(
         network="xian:xian-localnet-1",
         asset="currency",
@@ -62,13 +70,21 @@ async def test_x402_signs_only_the_expected_payment():
         name="sign_x402",
         arguments=args,
         network="xian-localnet",
-        private_key=wallet.private_key,
+        wallet_data=dict(
+            kind="account-v3",
+            master_seed=account.master_seed,
+            address=wallet.public_key,
+            chain_id=wallet.chain_id,
+        ),
         wallet_address=wallet.public_key,
     )
+    with pytest.raises(ValueError, match="open this account"):
+        await bridge.invoke(data)
     header = await bridge.invoke(data)
     payload = XianX402PaymentPayload.from_header(header)
     assert payload.payer == wallet.public_key
-    assert verify_xian_x402_payment(payload, requirement).valid
+    assert payload.permit_nonce == 7
+    assert verify_xian_x402_payment(payload, requirement, account_record=wallet.public_record).valid
     for changes in (
         dict(max_amount="0.0009"),
         dict(pay_to="other"),

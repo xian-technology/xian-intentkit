@@ -88,6 +88,17 @@ async def _get_agent_wallet_data(agent: "Agent", wallet_type: str) -> dict[str, 
         )
 
     try:
+        if wallet_type == "xian":
+            from intentkit.wallets.xian_storage import load_wallet
+
+            data = load_wallet(data_field)
+            network_id = agent.network_id or "xian-mainnet"
+            if (
+                data.get("network_id") != network_id
+                or data.get("address") != agent_data.xian_wallet_address
+            ):
+                raise ValueError("Stored Xian wallet does not match the agent.")
+            return data
         return json.loads(data_field)
     except json.JSONDecodeError as e:
         raise IntentKitAPIError(

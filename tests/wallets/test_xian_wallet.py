@@ -27,6 +27,12 @@ def _mock_xian_env(monkeypatch) -> None:
         return mapping.get(key, default)
 
     monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", _load)
+    from unittest.mock import MagicMock
+
+    rpc = MagicMock()
+    rpc.return_value.__enter__.return_value.get_chain_id.return_value = "xian-localnet-1"
+    rpc.return_value.__enter__.return_value.get_state.return_value = None
+    monkeypatch.setattr("intentkit.wallets.xian.Xian", rpc)
 
 
 def test_create_xian_wallet(monkeypatch):
@@ -89,6 +95,8 @@ async def test_xian_wallet_provider_maps_stamps_to_chi(monkeypatch):
 
     with patch("intentkit.wallets.xian.XianAsync") as mock_client_cls:
         mock_client = AsyncMock()
+        mock_client.get_chain_id.return_value = "xian-localnet-1"
+        mock_client.get_state.return_value = None
         mock_client.send = AsyncMock(return_value=SimpleNamespace(tx_hash="send-123"))
         mock_client.approve = AsyncMock(return_value=SimpleNamespace(tx_hash="approve-123"))
         mock_client.send_tx = AsyncMock(return_value=SimpleNamespace(tx_hash="tx-123"))
@@ -159,7 +167,9 @@ async def test_unified_xian_wallet_provider(monkeypatch):
         wallet_provider="xian",
         network_id="xian-localnet",
     )
-    agent_data = SimpleNamespace(xian_wallet_data=json.dumps(wallet_data))
+    agent_data = SimpleNamespace(
+        xian_wallet_address=wallet_data["address"], xian_wallet_data=json.dumps(wallet_data)
+    )
     expected_provider = get_wallet_provider(wallet_data)
 
     with (
@@ -187,7 +197,9 @@ async def test_unified_xian_wallet_signer(monkeypatch):
         wallet_provider="xian",
         network_id="xian-localnet",
     )
-    agent_data = SimpleNamespace(xian_wallet_data=json.dumps(wallet_data))
+    agent_data = SimpleNamespace(
+        xian_wallet_address=wallet_data["address"], xian_wallet_data=json.dumps(wallet_data)
+    )
 
     with patch(
         "intentkit.models.agent_data.AgentData.get",
@@ -197,3 +209,101 @@ async def test_unified_xian_wallet_signer(monkeypatch):
 
     assert signer.public_key == wallet_data["address"]
     assert signer.private_key == wallet_data["private_key"]
+
+
+def test_strict_wallet_round_trip_and_chain_binding(monkeypatch):
+    from xian_py.hybrid import HybridWallet
+
+    from intentkit.wallets.xian import get_wallet_signer
+
+    _mock_xian_env(monkeypatch)
+    with patch("intentkit.wallets.xian.Xian") as rpc:
+        client = rpc.return_value.__enter__.return_value
+        client.get_chain_id.return_value = "xian-localnet-1"
+        client.get_state.return_value = {"version": 2, "transition_chi": 4096}
+        data = create_xian_wallet("xian-localnet")
+        assert "private_key" not in data
+        signer = get_wallet_signer(json.loads(json.dumps(data)))
+        assert isinstance(signer, HybridWallet)
+        assert signer.opens and signer.public_key == data["address"]
+        restored = get_wallet_provider(data).wallet
+        assert isinstance(restored, HybridWallet)
+        assert signer.public_record == restored.public_record
+        with pytest.raises(ValueError, match="chain"):
+            get_wallet_signer(dict(data, chain_id="other"))
+        with pytest.raises(ValueError, match="address"):
+            get_wallet_provider(dict(data, address="00" * 32))
+        with pytest.raises(ValueError):
+            get_wallet_provider(dict(data, private_key="00" * 32))
+        client.get_state.return_value = {"version": 9}
+        with pytest.raises(ValueError):
+            create_xian_wallet("xian-localnet")
+        client.get_state.side_effect = TimeoutError
+        with pytest.raises(TimeoutError):
+            create_xian_wallet("xian-localnet")
+        client.get_chain_id.return_value = "other"
+        with pytest.raises(ValueError, match="chain"):
+            create_xian_wallet("xian-localnet")
+
+
+def test_declined_transfer_is_not_rendered_as_submitted():
+    from intentkit.tools.xian.utils import render_submission
+
+    with pytest.raises(ValueError, match="Hybrid authorization required"):
+        render_submission(
+            "Submitted",
+            SimpleNamespace(admission="rejected", message="Hybrid authorization required"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_existing_wallet_can_read_but_cannot_spend_on_strict_chain(monkeypatch):
+    _mock_xian_env(monkeypatch)
+    legacy = create_xian_wallet("xian-localnet")
+    provider = get_wallet_provider(legacy)
+    with patch("intentkit.wallets.xian.XianAsync") as client_type:
+        client = AsyncMock()
+        client_type.return_value.__aenter__.return_value = client
+        client.get_balance.return_value = 100
+        client.get_chain_id.return_value = provider.chain_id
+        client.get_state.return_value = {"version": 2, "transition_chi": 4096}
+        assert await provider.get_balance() == 100
+        with pytest.raises(ValueError, match="Do not fund"):
+            await provider.transfer(token="currency", to_address="a" * 64, amount="1.5")
+        with pytest.raises(ValueError, match="Do not fund"):
+            await provider.approve(token="currency", spender="con_app", amount="1")
+        with pytest.raises(ValueError, match="Do not fund"):
+            await provider.send_contract_transaction(contract="con_app", function="buy", kwargs={})
+        client.send.assert_not_awaited()
+        client.approve.assert_not_awaited()
+        client.send_tx.assert_not_awaited()
+        assert provider.address == legacy["address"]
+
+
+def test_wallet_backup_requires_key_and_survives_rotation(monkeypatch):
+    import base64
+    import secrets
+
+    from cryptography.exceptions import InvalidTag
+
+    from intentkit.wallets.xian_storage import load_wallet, seal_wallet
+
+    old = "old:" + base64.b64encode(secrets.token_bytes(32)).decode()
+    new = "new:" + base64.b64encode(secrets.token_bytes(32)).decode()
+    data = {"kind": "account-v3", "master_seed": secrets.token_hex(32)}
+    with pytest.raises(ValueError, match="encrypted"):
+        load_wallet(json.dumps(data))
+    monkeypatch.setenv("ENCRYPTION_KEYS", "")
+    with pytest.raises(ValueError, match="ENCRYPTION_KEYS"):
+        seal_wallet(data)
+    monkeypatch.setenv("ENCRYPTION_KEYS", old)
+    sealed = seal_wallet(data)
+    assert data["master_seed"] not in sealed
+    monkeypatch.setenv("ENCRYPTION_KEYS", new + "," + old)
+    assert load_wallet(sealed) == data
+    assert seal_wallet(data).startswith("enc:v1:new:")
+    with pytest.raises(InvalidTag):
+        load_wallet(sealed.replace(":old:", ":new:"))
+    monkeypatch.setenv("ENCRYPTION_KEYS", new)
+    with pytest.raises(ValueError, match="Missing encryption key"):
+        load_wallet(sealed)

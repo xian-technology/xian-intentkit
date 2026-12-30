@@ -5,6 +5,7 @@ from typing import override
 
 from langchain_core.tools import ArgsSchema
 from langchain_core.tools.base import ToolException
+from xian_py.hybrid import HybridWallet
 
 from intentkit.tools.base import NoArgsSchema
 from intentkit.tools.xian.base import XianBaseTool
@@ -28,8 +29,14 @@ class XianGetWalletDetails(XianBaseTool):
             balance = await provider.get_balance(token="currency")
             worth = await get_xian_net_worth(network.network_id, Decimal(str(balance)))
             valuation = f" ({worth} USD)" if worth != "0" else ""
+            account = (
+                "Hybrid"
+                if isinstance(provider.wallet, HybridWallet)
+                else "Ed25519. Do not fund this address on a strict (policy v2) network."
+            )
             return (
                 f"Xian wallet address: {provider.address}\n"
+                f"Account: {account}\n"
                 f"Network: {network.display_name} ({network.network_id})\n"
                 f"Chain ID: {network.chain_id}\n"
                 f"RPC URL: {network.rpc_url}\n"

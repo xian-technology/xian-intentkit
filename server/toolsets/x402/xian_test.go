@@ -10,6 +10,7 @@ import (
 
 	"github.com/crestalnetwork/intentkit/server/internal/secrettest"
 	"github.com/crestalnetwork/intentkit/server/internal/testdb"
+	"github.com/crestalnetwork/intentkit/server/internal/xiantest"
 	"github.com/crestalnetwork/intentkit/server/tool"
 	"github.com/crestalnetwork/intentkit/server/tool/tooltest"
 	"github.com/crestalnetwork/intentkit/server/wallets"
@@ -28,12 +29,14 @@ func TestXianPayment(t *testing.T) {
 	if os.Getenv("XIAN_BRIDGE") == "" {
 		t.Skip("requires Python SDK")
 	}
+	publish := xiantest.RPC(t, true)
 	env := tooltest.Env(t)
 	env.DB = testdb.New(t)
 	secrettest.Use(t, "test")
 	ctx := tooltest.Context(env)
 	w, err := wallets.New(env).Create(ctx, "team1", "user1", wallets.CreateInput{Name: "test", Provider: "xian"})
 	require.NoError(t, err)
+	publish(string(w.WalletData))
 	seller := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Payment-Signature")
 		if header == "" {
@@ -42,7 +45,7 @@ func TestXianPayment(t *testing.T) {
 			return
 		}
 		signed := decodeHeaderJSON(header)
-		if signed["payer"] != *w.XianWalletAddress || signed["amount"] != "0.001" || signed["signature"] == nil {
+		if signed["payer"] != *w.XianWalletAddress || signed["amount"] != "0.001" || signed["accountProof"] == nil {
 			rw.WriteHeader(403)
 			return
 		}
