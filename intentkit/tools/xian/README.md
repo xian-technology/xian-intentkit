@@ -21,11 +21,13 @@ Set RPC URLs for the networks you plan to use:
 - `XIAN_DEVNET_RPC_URL`
 - `XIAN_LOCALNET_RPC_URL`
 
-Optional chain ID overrides:
+For `xian-devnet`, set `XIAN_DEVNET_CHAIN_ID` to the chain ID reported by
+the node at `XIAN_DEVNET_RPC_URL`. Devnet has no default chain ID.
+
+Optional chain ID overrides for the other networks:
 
 - `XIAN_MAINNET_CHAIN_ID`
 - `XIAN_TESTNET_CHAIN_ID`
-- `XIAN_DEVNET_CHAIN_ID`
 - `XIAN_LOCALNET_CHAIN_ID`
 
 `xian-localnet` defaults to `http://127.0.0.1:27657` and `xian-localnet-1`.

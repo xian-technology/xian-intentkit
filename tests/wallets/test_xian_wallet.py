@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from xian_py import IndexedTransaction
 
+from intentkit.utils.error import IntentKitAPIError
 from intentkit.wallets import (
     get_wallet_provider as get_unified_wallet_provider,
 )
@@ -15,7 +16,7 @@ from intentkit.wallets.xian import (
     create_xian_wallet,
     get_wallet_provider,
 )
-from intentkit.wallets.xian_networks import get_xian_price_config
+from intentkit.wallets.xian_networks import get_xian_network_config, get_xian_price_config
 
 
 def _mock_xian_env(monkeypatch) -> None:
@@ -33,6 +34,48 @@ def _mock_xian_env(monkeypatch) -> None:
     rpc.return_value.__enter__.return_value.get_chain_id.return_value = "xian-localnet-1"
     rpc.return_value.__enter__.return_value.get_state.return_value = None
     monkeypatch.setattr("intentkit.wallets.xian.Xian", rpc)
+
+
+def test_devnet_requires_rpc_url(monkeypatch):
+    settings = {"XIAN_DEVNET_CHAIN_ID": "custom-devnet"}
+    monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", settings.get)
+
+    with pytest.raises(IntentKitAPIError, match="XIAN_DEVNET_RPC_URL") as exc:
+        get_xian_network_config("xian-devnet")
+    assert exc.value.key == "XianRpcUrlNotConfigured"
+
+
+@pytest.mark.parametrize("chain_id", [None, "", "   "])
+def test_devnet_requires_chain_id_before_wallet_creation(monkeypatch, chain_id):
+    settings = {"XIAN_DEVNET_RPC_URL": "http://127.0.0.1:27657"}
+    if chain_id is not None:
+        settings["XIAN_DEVNET_CHAIN_ID"] = chain_id
+    monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", settings.get)
+
+    with patch("intentkit.wallets.xian.Xian") as rpc:
+        with pytest.raises(IntentKitAPIError, match="XIAN_DEVNET_CHAIN_ID") as exc:
+            create_xian_wallet("xian-devnet")
+        rpc.assert_not_called()
+    assert exc.value.key == "XianChainIdNotConfigured"
+    assert exc.value.status_code == 500
+
+
+def test_devnet_uses_configured_chain_id(monkeypatch):
+    settings = {
+        "XIAN_DEVNET_RPC_URL": "http://127.0.0.1:27657",
+        "XIAN_DEVNET_CHAIN_ID": "custom-devnet",
+    }
+    monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", settings.get)
+
+    assert get_xian_network_config("xian-devnet").chain_id == "custom-devnet"
+
+
+def test_localnet_defaults_without_configuration(monkeypatch):
+    monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", {}.get)
+
+    network = get_xian_network_config("xian-localnet")
+    assert network.chain_id == "xian-localnet-1"
+    assert network.rpc_url == "http://127.0.0.1:27657"
 
 
 def test_create_xian_wallet(monkeypatch):

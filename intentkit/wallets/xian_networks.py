@@ -52,7 +52,7 @@ _NETWORK_SPECS: dict[str, dict[str, str | None]] = {
         "env_prefix": "XIAN_DEVNET",
         "rpc_env": "XIAN_DEVNET_RPC_URL",
         "chain_env": "XIAN_DEVNET_CHAIN_ID",
-        "default_chain_id": "xian-testnet-12",
+        "default_chain_id": None,
         "default_rpc_url": None,
     },
     "xian-localnet": {
@@ -106,10 +106,8 @@ def get_xian_network_config(network_id: str) -> XianNetworkConfig:
 
     rpc_env = str(spec["rpc_env"])
     chain_env = str(spec["chain_env"])
-    default_chain_id = str(spec["default_chain_id"])
-    default_rpc_url = spec["default_rpc_url"]
 
-    rpc_url = config.load(rpc_env, default_rpc_url)
+    rpc_url = config.load(rpc_env) or spec["default_rpc_url"]
     if not rpc_url:
         raise IntentKitAPIError(
             500,
@@ -117,7 +115,13 @@ def get_xian_network_config(network_id: str) -> XianNetworkConfig:
             f"RPC URL is not configured for {normalized}. Set {rpc_env}.",
         )
 
-    chain_id = config.load(chain_env, default_chain_id) or default_chain_id
+    chain_id = (config.load(chain_env) or "").strip() or spec["default_chain_id"]
+    if not chain_id:
+        raise IntentKitAPIError(
+            500,
+            "XianChainIdNotConfigured",
+            f"Chain ID is not configured for {normalized}. Set {chain_env}.",
+        )
 
     return XianNetworkConfig(
         network_id=normalized,
