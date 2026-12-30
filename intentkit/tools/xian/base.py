@@ -36,10 +36,7 @@ class XianBaseTool(IntentKitTool):
         if agent.wallet_provider != "xian":
             raise ToolException("This tool is only available when wallet_provider is 'xian'.")
         if not is_xian_network(agent.network_id):
-            raise ToolException(
-                "This tool requires a supported Xian network_id such as "
-                "'xian-mainnet' or 'xian-localnet'."
-            )
+            raise ToolException("This tool requires a configured Xian network profile.")
 
     def get_xian_network_config(self) -> XianNetworkConfig:
         network_id = self.get_agent_network_id()

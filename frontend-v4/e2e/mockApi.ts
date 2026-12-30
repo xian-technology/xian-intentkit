@@ -30,6 +30,7 @@ const value = (body: unknown): Handler => () => body;
 // GET routes: each handler gets the path's regex match and returns the JSON
 // body, or undefined for a 404.
 const GET_ROUTES: Array<[RegExp, Handler]> = [
+  [/^\/metadata\/xian-networks$/, value(["xian-lab-2", "xian-lab-east"])],
   [/^\/metadata\/tools$/, value(tools)],
   [/^\/metadata\/llms$/, value(llms)],
   [/^\/public\/agents$/, value(data.agents.slice(0, 2))],

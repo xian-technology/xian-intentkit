@@ -14,6 +14,7 @@ from xian_py.models import IndexedEvent
 
 from intentkit.config.config import config
 from intentkit.config.redis import init_redis
+from intentkit.config.xian import is_xian_network
 from intentkit.core.xian_event_triggers import (
     XianEventTask,
     XianEventTriggerService,
@@ -45,6 +46,11 @@ class V4Events(XianEventTriggerService):
                 network_id = spec["network_id"]
             except (ValidationError, KeyError):
                 logging.warning("Skipping invalid Xian event task %s", runtime_id)
+                continue
+            if not is_xian_network(network_id):
+                logging.warning(
+                    "Skipping Xian event task %s without a configured profile", runtime_id
+                )
                 continue
             tasks[runtime_id] = XianEventTask(
                 runtime_id=runtime_id,

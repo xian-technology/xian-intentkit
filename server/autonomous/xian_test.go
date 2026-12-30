@@ -16,8 +16,10 @@ import (
 
 func transferInput(t *testing.T) TaskInput {
 	t.Helper()
+	t.Setenv("XIAN_LAB_EAST_RPC_URL", "http://127.0.0.1:8001")
+	t.Setenv("XIAN_LAB_EAST_CHAIN_ID", "east-1")
 	var in TaskInput
-	require.NoError(t, json.Unmarshal([]byte(`{"target_agent_id":"a1","prompt":"Describe","xian_event":{"contract":"currency","event":"Transfer","network_id":"xian-localnet"}}`), &in))
+	require.NoError(t, json.Unmarshal([]byte(`{"target_agent_id":"a1","prompt":"Describe","xian_event":{"contract":"currency","event":"Transfer","network_id":"xian-lab-east"}}`), &in))
 	return in
 }
 

@@ -211,7 +211,7 @@ func validateName(name string) error {
 // validateNetwork accepts null or a supported network id.
 func validateNetwork(id *string) error {
 	if id != nil && !IsNetworkID(*id) && !IsXianNetwork(*id) {
-		return validation("default_network_id must be one of: " + strings.Join(slices.Concat(NetworkIDs(), xianNetworks), ", "))
+		return validation("default_network_id must be one of: " + strings.Join(slices.Concat(NetworkIDs(), XianNetworkIDs()), ", "))
 	}
 	return nil
 }

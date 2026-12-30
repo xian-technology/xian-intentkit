@@ -322,3 +322,25 @@ func TestChatTitleValidation(t *testing.T) {
 		assert.Equal(t, summary, chat.Summary)
 	}
 }
+
+func TestXianNetworkMetadata(t *testing.T) {
+	t.Setenv("XIAN_LAB_EAST_RPC_URL", "http://127.0.0.1:8001/private")
+	t.Setenv("XIAN_LAB_EAST_CHAIN_ID", "east-1")
+	t.Setenv("XIAN_LAB_2_RPC_URL", "http://127.0.0.1:8002")
+	t.Setenv("XIAN_LAB_2_CHAIN_ID", "west-2")
+	t.Setenv("XIAN_PARTIAL_CHAIN_ID", "missing-rpc")
+	t.Setenv("XIAN_PARTIAL_RPC_URL", " ")
+	cfg := &config.Config{}
+	h, err := New(Options{Env: &tool.Env{Config: cfg, Log: zap.NewNop()}, Mode: ModeLocal})
+	require.NoError(t, err)
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/metadata/xian-networks", nil))
+	require.Equal(t, http.StatusOK, res.Code)
+	var ids []string
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &ids))
+	assert.Contains(t, ids, "xian-lab-east")
+	assert.Contains(t, ids, "xian-lab-2")
+	assert.NotContains(t, ids, "xian-partial")
+	assert.NotContains(t, res.Body.String(), "private")
+	assert.NotContains(t, res.Body.String(), "east-1")
+}

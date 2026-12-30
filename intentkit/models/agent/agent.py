@@ -16,6 +16,7 @@ from pydantic import Field as PydanticField
 from sqlalchemy import func, select
 
 from intentkit.config.db import get_session
+from intentkit.config.xian import get_supported_xian_network_ids
 from intentkit.models.agent.db import AgentTable
 from intentkit.models.agent.public_info import AgentPublicInfo
 from intentkit.models.agent.user_input import AgentCreate, AgentUpdate
@@ -344,6 +345,9 @@ class Agent(AgentCreate, AgentPublicInfo):
             if tools_property:
                 tools_property["properties"] = tools_properties
 
+            profiles = get_supported_xian_network_ids()
+            schema["properties"]["network_id"]["enum"].extend(profiles)
+
             # Dynamically filter wallet_provider enum based on config
             wallet_property = schema.get("properties", {}).get("wallet_provider", {})
             if wallet_property:
@@ -364,8 +368,9 @@ class Agent(AgentCreate, AgentPublicInfo):
                         wallet_enum.append("safe")
                         wallet_titles.append("Safe Wallet")
 
-                wallet_enum.append("xian")
-                wallet_titles.append("Xian Wallet")
+                if profiles:
+                    wallet_enum.append("xian")
+                    wallet_titles.append("Xian Wallet")
 
                 wallet_enum.append("readonly")
                 wallet_titles.append("Readonly Wallet")

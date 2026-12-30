@@ -6,31 +6,28 @@ for Xian-native agents.
 ## Requirements
 
 - Agent `wallet_provider` must be `"xian"`.
-- Agent `network_id` must be one of:
-  - `xian-mainnet`
-  - `xian-testnet`
-  - `xian-devnet`
-  - `xian-localnet`
+- Agent `network_id` must match a configured Xian profile.
 
 ## Environment
 
-Set RPC URLs for the networks you plan to use:
+Each profile requires an RPC URL and an explicit chain ID. For example,
+these settings configure two independent networks on loopback.
 
-- `XIAN_MAINNET_RPC_URL`
-- `XIAN_TESTNET_RPC_URL`
-- `XIAN_DEVNET_RPC_URL`
-- `XIAN_LOCALNET_RPC_URL`
+```dotenv
+XIAN_LOCALNET_RPC_URL=http://127.0.0.1:27657
+XIAN_LOCALNET_CHAIN_ID=xian-localnet-1
+XIAN_LAB_EAST_RPC_URL=http://127.0.0.1:28657
+XIAN_LAB_EAST_CHAIN_ID=lab-east-1
+```
 
-For `xian-devnet`, set `XIAN_DEVNET_CHAIN_ID` to the chain ID reported by
-the node at `XIAN_DEVNET_RPC_URL`. Devnet has no default chain ID.
+Select `xian-localnet` or `xian-lab-east` when creating a wallet or event
+task. Profile IDs start with `xian-` and contain lowercase letters, digits
+and single hyphens. Uppercase the ID and replace hyphens with underscores
+to get the settings prefix. The chain ID must match the node.
 
-Optional chain ID overrides for the other networks:
-
-- `XIAN_MAINNET_CHAIN_ID`
-- `XIAN_TESTNET_CHAIN_ID`
-- `XIAN_LOCALNET_CHAIN_ID`
-
-`xian-localnet` defaults to `http://127.0.0.1:27657` and `xian-localnet-1`.
+Keep the same profile ID and chain ID for existing wallets. Supply any
+previously implicit values before restarting services. The v4 endpoint
+`GET /metadata/xian-networks` lists configured IDs without exposing RPC URLs.
 
 ## USD Pricing Configuration
 
@@ -44,15 +41,9 @@ Global defaults:
 - `XIAN_PRICE_SOLANA_MINT`
 - `XIAN_PRICE_MARKET_URL`
 
-Per-network overrides:
-
-- `XIAN_MAINNET_PRICE_STRATEGY`
-- `XIAN_MAINNET_PRICE_FIXED_USD`
-- `XIAN_MAINNET_PRICE_SOLANA_MINT`
-- `XIAN_MAINNET_PRICE_MARKET_URL`
-
-Equivalent overrides also exist for `XIAN_TESTNET_`, `XIAN_DEVNET_`, and
-`XIAN_LOCALNET_`.
+Override any global setting by replacing `XIAN_` with the profile prefix
+and an underscore. For example, `XIAN_LAB_EAST_PRICE_STRATEGY` applies
+only to `xian-lab-east`.
 
 Example for a live Xian-based deployment that prices the native asset using a
 bridged Solana token via Jupiter:

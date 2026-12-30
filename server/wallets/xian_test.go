@@ -16,11 +16,11 @@ import (
 func TestXianTeamWallet(t *testing.T) {
 	ctx := t.Context()
 	m, db, _ := newService(t)
+	xiantest.RPC(t, false)
 	create := CreateInput{Name: "trading", Provider: "xian"}
 	_, err := m.Create(ctx, "team", "me", create)
 	require.Error(t, err, "do not persist unencrypted seeds")
 	secrettest.Use(t, "k1")
-	xiantest.RPC(t, false)
 	w, err := m.Create(ctx, "team", "me", create)
 	require.NoError(t, err)
 	require.Nil(t, w.EVMWalletAddress)
@@ -74,4 +74,49 @@ func TestXianStrictWallet(t *testing.T) {
 	create.Name = "wrong-chain"
 	_, err = m.Create(t.Context(), "team", "me", create)
 	require.Error(t, err)
+}
+
+func TestXianProfiles(t *testing.T) {
+	t.Setenv("XIAN_LAB_EAST_RPC_URL", "http://127.0.0.1:8001")
+	t.Setenv("XIAN_LAB_EAST_CHAIN_ID", "east-1")
+	t.Setenv("XIAN_LAB_2_RPC_URL", "http://127.0.0.1:8002")
+	t.Setenv("XIAN_LAB_2_CHAIN_ID", "west-2")
+	t.Setenv("XIAN_BAD__ID_RPC_URL", "http://127.0.0.1")
+	t.Setenv("XIAN_BAD__ID_CHAIN_ID", "bad")
+	t.Setenv("XIAN_LOCALNET_CHAIN_ID", "")
+	m := &Manager{}
+	for _, id := range []string{"xian-lab-east", "xian-lab-2"} {
+		require.NoError(t, validateNetwork(&id))
+		net, err := m.creationNetwork(CreateInput{Provider: "xian", NetworkID: id})
+		require.NoError(t, err)
+		require.Equal(t, id, net.ID)
+	}
+	t.Setenv("XIAN_LAB_2_CHAIN_ID", `" "`)
+	require.False(t, IsXianNetwork("xian-lab-2"))
+	t.Setenv("XIAN_LAB_2_CHAIN_ID", "  ")
+	for _, id := range []string{"xian-lab-2", "xian-lab_east", "xian-bad--id", "xian-localnet", "xian-missing"} {
+		require.Error(t, validateNetwork(&id))
+	}
+	_, err := m.creationNetwork(CreateInput{Provider: "xian"})
+	require.Error(t, err, "never substitute another profile for localnet")
+}
+
+func TestXianWalletProfilesThroughBridge(t *testing.T) {
+	xiantest.Profile(t, "XIAN_LAB_EAST", "east-1", false)
+	xiantest.Profile(t, "XIAN_LAB_2", "west-2", true)
+	secrettest.Use(t, "k1")
+	m, _, _ := newService(t)
+	for _, profile := range []struct{ id, chain, kind string }{
+		{"xian-lab-east", "east-1", ""},
+		{"xian-lab-2", "west-2", "account-v3"},
+	} {
+		w, err := m.Create(t.Context(), "team", "me", CreateInput{Name: profile.id, Provider: "xian", NetworkID: profile.id})
+		require.NoError(t, err)
+		var data map[string]string
+		require.NoError(t, json.Unmarshal([]byte(w.WalletData), &data))
+		require.Equal(t, profile.id, w.Network())
+		require.Equal(t, profile.id, data["network_id"])
+		require.Equal(t, profile.chain, data["chain_id"])
+		require.Equal(t, profile.kind, data["kind"])
+	}
 }

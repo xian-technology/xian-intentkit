@@ -278,7 +278,7 @@ async def process_agent_wallet(
         from intentkit.wallets.xian import create_xian_wallet
         from intentkit.wallets.xian_storage import seal_wallet
 
-        network_id = agent.network_id or "xian-mainnet"
+        network_id = agent.network_id or ""
         wallet_data = await asyncio.to_thread(create_xian_wallet, network_id)
 
         agent_data = await AgentData.patch(

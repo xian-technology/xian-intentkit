@@ -18,6 +18,12 @@ import (
 // RPC returns a function that publishes the public record of a funded test account.
 func RPC(t *testing.T, strict bool) func(string) {
 	t.Helper()
+	return Profile(t, "XIAN_LOCALNET", "xian-localnet-1", strict)
+}
+
+// Profile runs an independent node for one deployment profile.
+func Profile(t *testing.T, prefix, chain string, strict bool) func(string) {
+	t.Helper()
 	if os.Getenv("XIAN_BRIDGE") == "" {
 		t.Skip("requires Python SDK")
 	}
@@ -25,7 +31,7 @@ func RPC(t *testing.T, strict bool) func(string) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/status" {
-			fmt.Fprint(w, `{"result":{"node_info":{"network":"xian-localnet-1"}}}`)
+			fmt.Fprintf(w, `{"result":{"node_info":{"network":%q}}}`, chain)
 			return
 		}
 		path := strings.Trim(r.URL.Query().Get("path"), `"`)
@@ -39,8 +45,8 @@ func RPC(t *testing.T, strict bool) func(string) {
 		fmt.Fprintf(w, `{"result":{"response":{"value":%q}}}`, base64.StdEncoding.EncodeToString([]byte(value)))
 	}))
 	t.Cleanup(server.Close)
-	t.Setenv("XIAN_LOCALNET_RPC_URL", server.URL)
-	t.Setenv("XIAN_LOCALNET_CHAIN_ID", "xian-localnet-1")
+	t.Setenv(prefix+"_RPC_URL", server.URL)
+	t.Setenv(prefix+"_CHAIN_ID", chain)
 	return func(data string) {
 		cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", `import json,sys
 from xian_py.account import AccountWallet

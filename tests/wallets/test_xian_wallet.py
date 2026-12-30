@@ -70,14 +70,6 @@ def test_devnet_uses_configured_chain_id(monkeypatch):
     assert get_xian_network_config("xian-devnet").chain_id == "custom-devnet"
 
 
-def test_localnet_defaults_without_configuration(monkeypatch):
-    monkeypatch.setattr("intentkit.wallets.xian_networks.config.load", {}.get)
-
-    network = get_xian_network_config("xian-localnet")
-    assert network.chain_id == "xian-localnet-1"
-    assert network.rpc_url == "http://127.0.0.1:27657"
-
-
 def test_create_xian_wallet(monkeypatch):
     _mock_xian_env(monkeypatch)
 

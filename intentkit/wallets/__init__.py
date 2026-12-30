@@ -92,9 +92,10 @@ async def _get_agent_wallet_data(agent: "Agent", wallet_type: str) -> dict[str, 
             from intentkit.wallets.xian_storage import load_wallet
 
             data = load_wallet(data_field)
-            network_id = agent.network_id or "xian-mainnet"
+            network_id = agent.network_id or data.get("network_id")
             if (
-                data.get("network_id") != network_id
+                not network_id
+                or data.get("network_id") != network_id
                 or data.get("address") != agent_data.xian_wallet_address
             ):
                 raise ValueError("Stored Xian wallet does not match the agent.")

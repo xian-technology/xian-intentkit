@@ -8,6 +8,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, field_validator
 from pydantic import Field as PydanticField
 
+from intentkit.config.xian import XIAN_NETWORK_PATTERN
 from intentkit.models.llm_picker import pick_default_model
 
 
@@ -145,11 +146,8 @@ class AgentCore(BaseModel):
             "bnb-mainnet",
             "solana",
             "base-sepolia",
-            "xian-mainnet",
-            "xian-testnet",
-            "xian-devnet",
-            "xian-localnet",
         ]
+        | Annotated[str, PydanticField(pattern=XIAN_NETWORK_PATTERN)]
         | None,
         PydanticField(
             default="base-mainnet",

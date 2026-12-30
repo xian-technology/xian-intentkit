@@ -35,6 +35,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
+@pytest.fixture
+def xian_localnet(monkeypatch):
+    monkeypatch.setenv("XIAN_LOCALNET_RPC_URL", "http://127.0.0.1:27657")
+    monkeypatch.setenv("XIAN_LOCALNET_CHAIN_ID", "xian-localnet-1")
+
+
 @pytest.fixture(scope="session")
 def postgresql_server():
     server = Postgresql()

@@ -11,7 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AutonomousTask } from "@/lib/api";
-import { XIAN_NETWORKS, indexedFilterError, type IndexedFilter } from "@/lib/xian";
+import { useXianNetworks } from "@/hooks/use-xian-networks";
+import { indexedFilterError, type IndexedFilter } from "@/lib/xian";
 import { cn } from "@/lib/utils";
 
 interface TaskDialogProps {
@@ -123,11 +124,13 @@ export function TaskDialog({
     setFilters(Object.entries(task?.xian_event?.filters ?? {}));
   }
 
+  const { networks, initialNetwork, unavailable } = useXianNetworks(open && !task);
   const trigger = formData.xian_event;
+  const needsNetwork = trigger && !task && !networks.includes(trigger.network_id);
   const filterError = trigger && !task ? indexedFilterError(filters) : null;
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (filterError) return;
+    if (filterError || needsNetwork) return;
     setLoading(true);
     try {
       // Normalize an empty target agent to null (lead-orchestrated).
@@ -198,11 +201,13 @@ export function TaskDialog({
                   className="h-9 rounded-md border bg-background px-3"
                   value={trigger ? "event" : "schedule"}
                   onChange={(e) => setFormData(e.target.value === "event"
-                    ? { ...formData, cron: "", xian_event: { network_id: XIAN_NETWORKS[0], contract: "", event: "" } }
+                    ? { ...formData, cron: "", xian_event: { network_id: initialNetwork, contract: "", event: "" } }
                     : { ...formData, cron: "0 0 * * *", xian_event: null })}
                 >
                   <option value="schedule">Schedule</option>
-                  <option value="event">Xian event</option>
+                  <option value="event" disabled={!networks.length}>
+                    {networks.length ? "Xian event" : unavailable}
+                  </option>
                 </select>
               </label>
             )}
@@ -212,10 +217,11 @@ export function TaskDialog({
                   Xian network
                   <select
                     className="h-9 rounded-md border bg-background px-3"
-                    value={trigger.network_id}
+                    value={needsNetwork ? "" : trigger.network_id}
                     onChange={(e) => setFormData({ ...formData, xian_event: { ...trigger, network_id: e.target.value } })}
                   >
-                    {XIAN_NETWORKS.map((n) => <option key={n}>{n}</option>)}
+                    {needsNetwork && <option value="" disabled>Choose a network</option>}
+                    {(task ? [trigger.network_id] : networks).map((n) => <option key={n}>{n}</option>)}
                   </select>
                 </label>
                 <label className="grid gap-1">
@@ -319,7 +325,7 @@ export function TaskDialog({
 
           <AlertDialogFooter>
             <AlertDialogCancel type="button" disabled={loading}>Cancel</AlertDialogCancel>
-            <Button type="submit" disabled={loading || !!filterError}>
+            <Button type="submit" disabled={loading || !!filterError || !!needsNetwork}>
               {loading ? "Saving..." : "Save"}
             </Button>
           </AlertDialogFooter>

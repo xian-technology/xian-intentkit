@@ -150,6 +150,7 @@ def notification(query, request_id=1, height=101):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
 async def test_refresh_rebuilds_active_tasks_and_drops_disabled_tasks(monkeypatch):
     redis = FakeRedis()
     service = XianEventTriggerService(redis, batch_limit=10, poll_interval_seconds=1.0)
@@ -751,3 +752,32 @@ async def test_filter_change_stops_old_sync_during_index_outage(monkeypatch):
     await service.install_tasks(tasks)
     assert await service.redis.get(updated.cursor_key) == "90"
     assert service._tasks == tasks
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
+async def test_v4_skips_missing_profile_without_disabling_other_events(monkeypatch):
+    from unittest.mock import ANY, MagicMock
+
+    from app.xian_events_v4 import V4Events
+
+    monkeypatch.setenv("XIAN_REMOVED_CHAIN_ID", "")
+    db = MagicMock()
+    cursor = db.cursor.return_value.__aenter__.return_value
+    cursor.fetchall = AsyncMock(
+        return_value=[
+            {
+                "id": network,
+                "team_id": "team",
+                "target_agent_id": "agent",
+                "prompt": "Describe",
+                "xian_event": {"network_id": network, "contract": "currency", "event": "Transfer"},
+            }
+            for network in ("xian-removed", "xian-localnet")
+        ]
+    )
+    service = V4Events(AsyncMock(), db)
+    install = AsyncMock()
+    monkeypatch.setattr(service, "install_tasks", install)
+    await service.load_tasks()
+    install.assert_awaited_once_with({"v4:team:xian-localnet": ANY})

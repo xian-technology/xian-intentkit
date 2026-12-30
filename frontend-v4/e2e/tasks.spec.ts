@@ -86,6 +86,7 @@ test("submits indexed Xian filters without collapsing duplicate names", async ({
   await page.getByRole("button", { name: "New Task" }).click();
   const dialog = page.getByRole("alertdialog");
   await dialog.getByRole("combobox", { name: "Trigger" }).selectOption("event");
+  await dialog.getByLabel("Xian network").selectOption("xian-lab-east");
   await dialog.getByPlaceholder("currency").fill("currency");
   await dialog.getByPlaceholder("Transfer").fill("Transfer");
   await dialog.getByPlaceholder("Agent ID").fill("agent-1");
@@ -101,7 +102,7 @@ test("submits indexed Xian filters without collapsing duplicate names", async ({
   await save.click();
   await expect(dialog).toBeHidden();
   expect(requests).toEqual([{
-    network_id: "xian-localnet", contract: "currency", event: "Transfer",
+    network_id: "xian-lab-east", contract: "currency", event: "Transfer",
     filters: { to: "alice", from: "bob" },
   }]);
   expect(unmatched).toEqual([]);

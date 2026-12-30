@@ -10,6 +10,7 @@ import (
 
 	"github.com/crestalnetwork/intentkit/server/llm"
 	"github.com/crestalnetwork/intentkit/server/tool"
+	"github.com/crestalnetwork/intentkit/server/wallets"
 )
 
 // agentTagCategories groups the public agent tags for the UI selector.
@@ -36,6 +37,9 @@ func (s *Server) commonRoutes(e *echo.Echo) {
 	})
 	e.GET("/ready", s.readiness())
 	e.GET("/metadata/llms", s.listModels)
+	e.GET("/metadata/xian-networks", func(c *echo.Context) error {
+		return c.JSON(http.StatusOK, wallets.XianNetworkIDs())
+	})
 	e.GET("/metadata/tools", s.listToolCatalog)
 	e.GET("/metadata/toolsets", s.listToolsets)
 	e.GET("/schema/agent-public-tags", func(c *echo.Context) error {

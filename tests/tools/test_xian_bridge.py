@@ -15,6 +15,7 @@ def test_catalog_matches_python_tools():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
 async def test_bridge_uses_only_the_selected_wallet(monkeypatch):
     wallet = Wallet()
     balance = AsyncMock(return_value=123)
@@ -41,6 +42,7 @@ async def test_bridge_uses_only_the_selected_wallet(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
 async def test_x402_signs_only_the_expected_payment(monkeypatch):
     from xian_py import XianX402PaymentPayload, XianX402PaymentRequirement, verify_xian_x402_payment
     from xian_py.account import AccountWallet

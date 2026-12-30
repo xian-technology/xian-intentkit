@@ -1,6 +1,6 @@
 "use client";
 
-import { XIAN_NETWORKS } from "@/lib/xian";
+import { useXianNetworks } from "@/hooks/use-xian-networks";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,7 +47,7 @@ const PROVIDERS: { value: string; label: string; hint: string }[] = [
   {
     value: "xian",
     label: "Xian Wallet",
-    hint: "Ed25519 wallet bound to the selected Xian network",
+    hint: "Wallet bound to the selected Xian network",
   },
   {
     value: "cdp",
@@ -329,6 +329,8 @@ function CreateWalletForm({ onDone }: { onDone: () => void }) {
   const [readonlyAddress, setReadonlyAddress] = useState("");
   const [spendingLimit, setSpendingLimit] = useState("");
 
+  const { networks, initialNetwork, unavailable } = useXianNetworks();
+  const needsNetwork = provider === "xian" && !networks.includes(network);
   const providerHint = PROVIDERS.find((p) => p.value === provider)?.hint;
 
   const createMutation = useMutation({
@@ -394,15 +396,15 @@ function CreateWalletForm({ onDone }: { onDone: () => void }) {
             value={provider}
             onChange={(e) => {
               const next = e.target.value;
-              if (next === "xian") setNetwork(XIAN_NETWORKS[0]);
+              if (next === "xian") setNetwork(initialNetwork);
               else if (provider === "xian") setNetwork(DEFAULT_NETWORK);
               setProvider(next);
             }}
             className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
           >
             {PROVIDERS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
+              <option key={p.value} value={p.value} disabled={p.value === "xian" && !networks.length}>
+                {p.value === "xian" && !networks.length ? unavailable : p.label}
               </option>
             ))}
           </select>
@@ -416,11 +418,12 @@ function CreateWalletForm({ onDone }: { onDone: () => void }) {
           </label>
           <select
             id="wallet-network"
-            value={network}
+            value={needsNetwork ? "" : network}
             onChange={(e) => setNetwork(e.target.value)}
             className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
           >
-            {(provider === "xian" ? XIAN_NETWORKS : NETWORKS).map((n) => (
+            {needsNetwork && <option value="" disabled>Choose a network</option>}
+            {(provider === "xian" ? networks : NETWORKS).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -456,7 +459,7 @@ function CreateWalletForm({ onDone }: { onDone: () => void }) {
           </div>
         ) : null}
         <div className="flex gap-2">
-          <Button onClick={submit} disabled={createMutation.isPending}>
+          <Button onClick={submit} disabled={createMutation.isPending || needsNetwork}>
             {createMutation.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}

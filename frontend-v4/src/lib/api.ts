@@ -227,6 +227,12 @@ export interface LLMModelInfo {
  * Metadata API functions
  */
 export const metadataApi = {
+  async getXianNetworks(): Promise<string[]> {
+    const response = await fetch(`${API_BASE}/metadata/xian-networks`);
+    if (!response.ok) throw await apiError(response, "Failed to fetch Xian networks");
+    return response.json();
+  },
+
   /**
    * Get all available LLM models
    * GET /metadata/llms

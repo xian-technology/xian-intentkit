@@ -83,6 +83,7 @@ async def test_process_agent_wallet_creates_xian_wallet(monkeypatch):
     assert load_wallet(patch_payload["xian_wallet_data"])["chain_id"] == "xian-localnet-1"
 
 
+@pytest.mark.usefixtures("xian_localnet")
 def test_build_wallet_section_includes_xian_wallet():
     agent = SimpleNamespace(network_id="xian-localnet")
     agent_data = SimpleNamespace(
@@ -127,6 +128,7 @@ async def test_get_solana_jupiter_price_usd(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
 async def test_agent_asset_xian(monkeypatch):
     agent = SimpleNamespace(
         network_id="xian-localnet",
@@ -181,6 +183,7 @@ async def test_agent_asset_xian(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("xian_localnet")
 async def test_agent_asset_xian_uses_fixed_usd_price(monkeypatch):
     agent = SimpleNamespace(
         network_id="xian-localnet",
